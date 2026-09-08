@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { fontFamilyValue, loadFont, resolveWeight } from "@/lib/fontLoader";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type { FontItem } from "@/lib/types";
 
 function range(from: string, to: string) {
@@ -53,6 +54,7 @@ function useCoverage(font: FontItem, ready: boolean) {
 }
 
 export default function GlyphMap({ font, onClose }: { font: FontItem; onClose: () => void }) {
+  useBodyScrollLock(true);
   const [size, setSize] = useState(44);
   const [copied, setCopied] = useState<string | null>(null);
   const [ready, setReady] = useState(false);

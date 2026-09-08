@@ -17,6 +17,7 @@ import { randomSampleText } from "@/lib/sampleText";
 import { clearStoredFonts } from "@/lib/fontStore";
 import { decodeShareState, encodeShareState } from "@/lib/permalink";
 import { usePersistentSet, usePersistentState } from "@/lib/useStore";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import { SITE } from "@/lib/site";
 import {
   CATEGORIES,
@@ -89,6 +90,7 @@ export default function Typedeck() {
   // Below the lg breakpoint the sidebar is hidden, so its controls live in a
   // sheet instead; without it search and filters are unreachable on a phone.
   const [filtersOpen, setFiltersOpen] = useState(false);
+  useBodyScrollLock(filtersOpen);
   const [glyphFont, setGlyphFont] = useState<FontItem | null>(null);
   // The sidebar button is easy to miss, so prompt once until acted on.
   const [localPromptDismissed, setLocalPromptDismissed] = usePersistentState(

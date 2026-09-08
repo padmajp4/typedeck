@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { fontFamilyValue } from "@/lib/fontLoader";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type { FontItem, PreviewSettings } from "@/lib/types";
 
 type Format = "css" | "html" | "list";
@@ -52,6 +53,7 @@ export default function ExportPanel({
   settings: PreviewSettings;
   onClose: () => void;
 }) {
+  useBodyScrollLock(true);
   const [format, setFormat] = useState<Format>("css");
   const [copied, setCopied] = useState(false);
 
