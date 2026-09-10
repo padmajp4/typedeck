@@ -41,7 +41,7 @@ function TextButton({
   return (
     <button
       type="button"
-      title={label}
+      data-tooltip={label}
       aria-label={label}
       onClick={onClick}
       className="grid h-7 place-items-center rounded-md px-1.5 text-[10px] font-semibold tracking-wide transition-colors"
@@ -66,7 +66,7 @@ function IconButton({
   return (
     <button
       type="button"
-      title={label}
+      data-tooltip={label}
       aria-label={label}
       aria-pressed={active}
       onClick={onClick}
@@ -200,7 +200,7 @@ export default function FontCard({
               href={font.downloadUrl}
               target="_blank"
               rel="noopener noreferrer"
-              title="Open on the foundry site"
+              data-tooltip="Open on the foundry site"
               aria-label={`Download ${font.family}`}
               className="grid h-7 w-7 place-items-center rounded-md text-[13px]"
               style={{ color: "var(--muted)" }}
