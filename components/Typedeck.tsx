@@ -486,7 +486,10 @@ export default function Typedeck() {
           </Chip>
         ))}
 
-        {(favorites.count > 0 || hidden.count > 0 || selected.count > 0) && (
+        {(favorites.count > 0 ||
+          hidden.count > 0 ||
+          selected.count > 0 ||
+          customFonts.length > 0) && (
           <div className="mt-4 flex flex-col gap-1 border-t pt-3" style={{ borderColor: "var(--line)" }}>
             {selected.count > 0 && (
               <Chip active={false} onClick={selected.clear}>

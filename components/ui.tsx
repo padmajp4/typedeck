@@ -127,9 +127,17 @@ export function Chip({
     >
       <span className="truncate">{children}</span>
       {count !== undefined && (
-        <span className="shrink-0 text-[11px] tabular-nums" style={{ color: "var(--muted)" }}>
-          {count.toLocaleString()}
-        </span>
+        <>
+          {/* Adjacent spans concatenate with no separator in the computed
+              accessible name ("Favourites" + "3" reads as "Favourites3" to
+              a screen reader or voice control) — this space fixes that
+              without adding any visible gap beyond what justify-between
+              already provides. */}
+          <span className="sr-only"> </span>
+          <span className="shrink-0 text-[11px] tabular-nums" style={{ color: "var(--muted)" }}>
+            {count.toLocaleString()}
+          </span>
+        </>
       )}
     </button>
   );
