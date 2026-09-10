@@ -52,7 +52,16 @@ body {
      outside their own font metrics' line-height box. Without a clip, that
      ink bleeds into whatever sits below — another card in the grid, in a
      virtualized layout whose row height is measured from this box, not the
-     overflowing paint. */
+     overflowing paint.
+     A clip flush against the box's own edges is too tight though — it cuts
+     into flourishes that are a genuine part of the letterform, not just
+     excess bleed (a real capital's opening swash got clipped mid-stroke).
+     The negative margin buys clipping room on every side without changing
+     how much space the element occupies in the surrounding layout — it
+     exactly cancels the padding it's paired with — so ink has somewhere to
+     go before the hard clip, and only truly extreme overflow ever meets it. */
+  margin: -0.45em;
+  padding: 0.45em;
   overflow: hidden;
 }
 
