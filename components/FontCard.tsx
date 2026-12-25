@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { exportPng, exportSvg } from "@/lib/imageExport";
 import {
   fontFamilyValue,
   isStyleLoaded,
   loadFont,
   onFontLoaded,
-  resolveWeight,
+  resolveStyle,
 } from "@/lib/fontLoader";
 import { TEXT_TRANSFORM, type FontItem, type PreviewSettings } from "@/lib/types";
 
@@ -81,7 +81,8 @@ function IconButton({
   );
 }
 
-export default function FontCard({
+/** Memoised: the virtualizer re-renders its parent continually while scrolling. */
+export default memo(function FontCard({
   font,
   settings,
   isFavorite,
@@ -95,8 +96,7 @@ export default function FontCard({
   const [copied, setCopied] = useState(false);
 
   // Only preview a style the family actually ships, so nothing is synthesised.
-  const weight = resolveWeight(font, settings.weight);
-  const italic = settings.italic && font.hasItalic;
+  const { weight, italic } = resolveStyle(font, settings);
 
   const [ready, setReady] = useState(() => isStyleLoaded(font, weight, italic));
 
@@ -242,4 +242,4 @@ export default function FontCard({
       </p>
     </article>
   );
-}
+});

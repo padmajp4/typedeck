@@ -1,47 +1,94 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { fontFamilyValue } from "@/lib/fontLoader";
+import {
+  fontFamilyValue,
+  googleFamilyParam,
+  resolveStyle,
+  resolveWeight,
+} from "@/lib/fontLoader";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type { FontItem, PreviewSettings } from "@/lib/types";
 
 type Format = "css" | "html" | "list";
 
-function googleLink(fonts: FontItem[]) {
-  const families = fonts
-    .filter((f) => f.source === "google")
-    .map((f) => `family=${encodeURIComponent(f.family)}:wght@400;700`);
-  if (!families.length) return null;
-  return `https://fonts.googleapis.com/css2?${families.join("&")}&display=swap`;
+/** Hosted stylesheets covering regular, bold and the exact cut being previewed. */
+function stylesheetLinks(fonts: FontItem[], settings: PreviewSettings) {
+  const google: string[] = [];
+  const fontshare: string[] = [];
+
+  for (const font of fonts) {
+    const { weight, italic } = resolveStyle(font, settings);
+    const weights = [resolveWeight(font, 400), resolveWeight(font, 700)];
+    if (!italic) weights.push(weight);
+
+    if (font.source === "google") {
+      google.push(googleFamilyParam(font, weights, italic ? weight : undefined));
+    } else if (font.source === "fontshare") {
+      const slug = font.downloadUrl?.split("/").pop();
+      if (!slug) continue;
+      // Fontshare numbers an italic as its weight plus one.
+      const codes = [...new Set(italic ? [...weights, weight + 1] : weights)];
+      fontshare.push(`f[]=${slug}@${codes.sort((a, b) => a - b).join(",")}`);
+    }
+  }
+
+  const links: string[] = [];
+  if (google.length) {
+    links.push(`https://fonts.googleapis.com/css2?${google.join("&")}&display=swap`);
+  }
+  if (fontshare.length) {
+    links.push(`https://api.fontshare.com/v2/css?${fontshare.join("&")}&display=swap`);
+  }
+  return links;
+}
+
+function declarations(font: FontItem, settings: PreviewSettings) {
+  const { weight, italic } = resolveStyle(font, settings);
+  return [
+    `font-family: ${fontFamilyValue(font)};`,
+    `font-size: ${settings.size}px;`,
+    `letter-spacing: ${settings.letterSpacing}em;`,
+    `line-height: ${settings.lineHeight};`,
+    `font-weight: ${weight};`,
+    ...(italic ? ["font-style: italic;"] : []),
+  ];
+}
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function buildCss(fonts: FontItem[], settings: PreviewSettings) {
-  const link = googleLink(fonts);
-  const importRule = link ? `@import url("${link}");\n\n` : "";
-  const rules = fonts
-    .map(
-      (font) => `.font-${font.family.toLowerCase().replace(/[^a-z0-9]+/g, "-")} {
-  font-family: ${fontFamilyValue(font)};
-  font-size: ${settings.size}px;
-  letter-spacing: ${settings.letterSpacing}em;
-  line-height: ${settings.lineHeight};
-  font-weight: ${settings.weight};
-}`,
-    )
-    .join("\n\n");
-  return importRule + rules;
+  const imports = stylesheetLinks(fonts, settings).map((link) => `@import url("${link}");`);
+  const rules = fonts.map(
+    (font) =>
+      `.font-${font.family.toLowerCase().replace(/[^a-z0-9]+/g, "-")} {\n${declarations(
+        font,
+        settings,
+      )
+        .map((line) => `  ${line}`)
+        .join("\n")}\n}`,
+  );
+  return [...(imports.length ? [imports.join("\n")] : []), ...rules].join("\n\n");
 }
 
 function buildHtml(fonts: FontItem[], settings: PreviewSettings) {
-  const link = googleLink(fonts);
-  const head = link ? `<link rel="stylesheet" href="${link}">\n\n` : "";
+  const head = stylesheetLinks(fonts, settings)
+    .map((link) => `<link rel="stylesheet" href="${escapeHtml(link)}">\n`)
+    .join("");
   const body = fonts
-    .map(
-      (font) =>
-        `<p style="font-family: ${fontFamilyValue(font)}; font-size: ${settings.size}px; letter-spacing: ${settings.letterSpacing}em; line-height: ${settings.lineHeight}; font-weight: ${settings.weight};">${settings.text}</p>`,
-    )
+    .map((font) => {
+      // Family names are double-quoted, which would end the style attribute.
+      const style = escapeHtml(declarations(font, settings).join(" "));
+      return `<p style="${style}">${escapeHtml(settings.text)}</p>`;
+    })
     .join("\n");
-  return head + body;
+  return head ? `${head}\n${body}` : body;
 }
 
 export default function ExportPanel({

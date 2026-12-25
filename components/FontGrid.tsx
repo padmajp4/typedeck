@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import FontCard from "./FontCard";
 import type { FontItem, PreviewSettings } from "@/lib/types";
@@ -23,6 +23,8 @@ interface Props {
   onToggleSelected: (id: string) => void;
   onToggleHidden: (id: string) => void;
   onOpenGlyphs: (font: FontItem) => void;
+  /** Changes whenever something above the grid does, moving it on the page. */
+  layoutKey: string;
 }
 
 /**
@@ -51,7 +53,7 @@ function estimateRowHeight(settings: PreviewSettings) {
  * Cards vary in height (font size, wrapped sample text, selected columns),
  * so rows are dynamically measured rather than assumed uniform.
  */
-export default function FontGrid({
+export default memo(function FontGrid({
   fonts,
   columns,
   settings,
@@ -61,6 +63,7 @@ export default function FontGrid({
   onToggleSelected,
   onToggleHidden,
   onOpenGlyphs,
+  layoutKey,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cols = COLUMN_CLASS[columns] ? columns : 2;
@@ -74,18 +77,36 @@ export default function FontGrid({
   // The grid can sit at a different distance from the top of the page — the
   // local-fonts banner appears and disappears above it, and the header can
   // wrap to a different height — so this is kept live rather than measured
-  // once on mount.
+  // once on mount. Not on every render, though: reading offsetTop forces a
+  // synchronous layout, and the virtualizer re-renders throughout a scroll.
   const [scrollMargin, setScrollMargin] = useState(0);
   useLayoutEffect(() => {
-    if (containerRef.current) setScrollMargin(containerRef.current.offsetTop);
-  });
+    const node = containerRef.current;
+    if (!node?.parentElement) return;
+    const measure = () => setScrollMargin(node.offsetTop);
+    measure();
+    // Catches the banner rewrapping when the window is resized.
+    const observer = new ResizeObserver(measure);
+    observer.observe(node.parentElement);
+    return () => observer.disconnect();
+  }, [layoutKey]);
+
+  const estimate = estimateRowHeight(settings);
+  // Must be stable: the virtualizer rebuilds every row's measurements when this
+  // changes. `estimate` is a dependency because that rebuild is also what
+  // applies a new estimate to rows that have not been measured yet.
+  const getItemKey = useCallback(
+    (index: number) => rows[index]?.[0]?.id ?? index,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, estimate],
+  );
 
   const virtualizer = useWindowVirtualizer({
     count: rows.length,
-    estimateSize: () => estimateRowHeight(settings),
+    estimateSize: () => estimate,
     overscan: 6,
     scrollMargin,
-    getItemKey: (index) => rows[index]?.[0]?.id ?? index,
+    getItemKey,
   });
 
   const items = virtualizer.getVirtualItems();
@@ -124,4 +145,4 @@ export default function FontGrid({
       ))}
     </div>
   );
-}
+});

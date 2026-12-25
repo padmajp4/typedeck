@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { CATALOGUE_HEADERS, catalogueError } from "@/lib/catalogue";
 import type { FontCategory, FontItem } from "@/lib/types";
 
 // Google's public catalogue metadata. No API key required.
@@ -31,14 +32,27 @@ const CATEGORY_MAP: Record<string, FontCategory> = {
  */
 function parseStyles(fonts: Record<string, unknown>) {
   const weights = new Set<number>();
-  let hasItalic = false;
+  const italics = new Set<number>();
+  let hasRoman = false;
   for (const key of Object.keys(fonts ?? {})) {
-    if (key.endsWith("i")) hasItalic = true;
     const weight = Number.parseInt(key, 10);
-    if (Number.isFinite(weight)) weights.add(weight);
+    if (!Number.isFinite(weight)) continue;
+    weights.add(weight);
+    if (key.endsWith("i")) italics.add(weight);
+    else hasRoman = true;
   }
   const sorted = [...weights].sort((a, b) => a - b);
-  return { weights: sorted.length ? sorted : [400], hasItalic };
+  return {
+    weights: sorted.length ? sorted : [400],
+    hasItalic: italics.size > 0,
+    italicOnly: (italics.size > 0 && !hasRoman) || undefined,
+    // A few families ship italics in fewer weights than their roman; asking
+    // Google for one that does not exist fails the whole request.
+    italicWeights:
+      italics.size > 0 && italics.size < weights.size
+        ? [...italics].sort((a, b) => a - b)
+        : undefined,
+  };
 }
 
 export async function GET() {
@@ -52,7 +66,7 @@ export async function GET() {
     const data = (await res.json()) as { familyMetadataList: GoogleFamily[] };
 
     const fonts: FontItem[] = data.familyMetadataList.map((f) => {
-      const { weights, hasItalic } = parseStyles(f.fonts);
+      const { weights, hasItalic, italicWeights, italicOnly } = parseStyles(f.fonts);
       return {
         id: `google:${f.family}`,
         family: f.family,
@@ -60,6 +74,8 @@ export async function GET() {
         category: CATEGORY_MAP[f.category] ?? "Other",
         weights,
         hasItalic,
+        italicWeights,
+        italicOnly,
         axes: (f.axes ?? []).map((a) => ({
           tag: a.tag,
           min: a.min,
@@ -77,10 +93,9 @@ export async function GET() {
 
     return NextResponse.json(
       { fonts },
-      { headers: { "cache-control": "public, s-maxage=86400, stale-while-revalidate=604800" } },
+      { headers: CATALOGUE_HEADERS },
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ fonts: [], error: message }, { status: 502 });
+    return catalogueError(err);
   }
 }

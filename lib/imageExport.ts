@@ -1,5 +1,6 @@
-import { fontFamilyValue } from "./fontLoader";
-import { TEXT_TRANSFORM, type FontItem, type PreviewSettings } from "./types";
+import { fontFamilyValue, googleFamilyParam, pickFile } from "./fontLoader";
+import { applyCase } from "./textCase";
+import type { FontItem, PreviewSettings } from "./types";
 
 /**
  * Renders a specimen to an image. Text is drawn rather than screenshotted, so
@@ -9,17 +10,9 @@ import { TEXT_TRANSFORM, type FontItem, type PreviewSettings } from "./types";
 const PADDING = 48;
 const SCALE = 2; // Retina-quality raster.
 
-function applyCase(text: string, settings: PreviewSettings) {
-  switch (settings.textCase) {
-    case "upper":
-      return text.toUpperCase();
-    case "lower":
-      return text.toLowerCase();
-    case "title":
-      return text.replace(/\b\w/g, (c) => c.toUpperCase());
-    default:
-      return text;
-  }
+/** letterSpacing is not universally supported; skip it rather than mislead. */
+function setLetterSpacing(ctx: CanvasRenderingContext2D, settings: PreviewSettings) {
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${settings.letterSpacing * settings.size}px`;
 }
 
 /** Greedy wrap against measured widths, so lines break where they really would. */
@@ -59,7 +52,9 @@ function layout(
   maxWidth: number,
 ): Rendered {
   ctx.font = cssFont(font, settings, weight);
-  const text = applyCase(settings.text || " ", settings);
+  // Before measuring, or wide tracking overflows the computed canvas.
+  setLetterSpacing(ctx, settings);
+  const text = applyCase(settings.text || " ", settings.textCase);
   const lines = wrap(ctx, text, maxWidth);
   const lineHeight = settings.size * settings.lineHeight;
   const width = Math.max(...lines.map((l) => ctx.measureText(l).width), 1);
@@ -104,11 +99,7 @@ export async function exportPng(
   ctx.fillStyle = settings.colorsEnabled ? settings.textColor : "#111113";
   ctx.font = cssFont(font, settings, weight);
   ctx.textBaseline = "alphabetic";
-  // letterSpacing is not universally supported; skip it rather than mislead.
-  if ("letterSpacing" in ctx) {
-    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing =
-      `${settings.letterSpacing}em`;
-  }
+  setLetterSpacing(ctx, settings);
 
   lines.forEach((line, i) => {
     ctx.fillText(line, PADDING, PADDING + lineHeight * (i + 0.78));
@@ -126,43 +117,59 @@ export async function exportPng(
   );
 }
 
+/** Base64 without building the string one byte at a time. */
+function toBase64(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
 /**
  * Fetches the family's actual font file and inlines it, so the SVG renders
  * correctly on a machine that does not have the font installed. Without this a
  * text-based SVG would silently fall back to a system face.
  */
-async function embeddableFace(font: FontItem, weight: number): Promise<string | null> {
+async function embeddableFace(
+  font: FontItem,
+  weight: number,
+  italic: boolean,
+  text: string,
+): Promise<string | null> {
   try {
     let fileUrl: string | null = null;
 
     if (font.source === "google") {
+      // `text` asks for one file holding exactly these characters. Without it
+      // Google returns a file per script, and the first is rarely Latin.
       const css = await fetch(
-        `https://fonts.googleapis.com/css2?family=${encodeURIComponent(
-          font.family,
-        )}:wght@${weight}&display=swap`,
+        `https://fonts.googleapis.com/css2?${googleFamilyParam(
+          font,
+          italic ? [] : [weight],
+          italic ? weight : undefined,
+        )}&text=${encodeURIComponent(text)}`,
       ).then((r) => r.text());
       fileUrl = css.match(/url\((https:\/\/fonts\.gstatic\.com[^)]+)\)/)?.[1] ?? null;
     } else if (font.source === "fontshare") {
-      fileUrl = font.files?.find((f) => f.weight === weight)?.url ?? font.files?.[0]?.url ?? null;
+      fileUrl = pickFile(font.files ?? [], weight, italic)?.url ?? null;
     }
+    // Local and uploaded fonts have no fetchable URL; fall back to a plain reference.
     if (!fileUrl) return null;
 
-    const buffer = await fetch(fileUrl).then((r) => r.arrayBuffer());
-    let binary = "";
-    const bytes = new Uint8Array(buffer);
-    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-    const base64 = btoa(binary);
-    const format = fileUrl.endsWith(".woff2") ? "woff2" : "truetype";
+    const res = await fetch(fileUrl);
+    if (!res.ok) return null;
+    const base64 = toBase64(await res.arrayBuffer());
 
     // The family name is interpolated into this SVG's <style> block below,
     // so it must be XML-escaped here just like the sibling rule in
     // exportSvg is — a raw value could otherwise close the <style> tag and
     // inject markup, as verified with a proof-of-concept payload.
-    return `@font-face{font-family:"${escapeXml(font.family)}";font-weight:${weight};src:url(data:font/${
-      format === "woff2" ? "woff2" : "ttf"
-    };base64,${base64}) format("${format}");}`;
+    return `@font-face{font-family:"${escapeXml(font.family)}";font-weight:${weight};font-style:${
+      italic ? "italic" : "normal"
+    };src:url(data:font/woff2;base64,${base64}) format("woff2");}`;
   } catch {
-    // Local and uploaded fonts have no fetchable URL; fall back to a plain reference.
     return null;
   }
 }
@@ -186,7 +193,12 @@ export async function exportSvg(
 
   const inner = maxWidth - PADDING * 2;
   const { lines, width, height, lineHeight } = layout(measure, font, settings, weight, inner);
-  const face = await embeddableFace(font, weight);
+  const face = await embeddableFace(
+    font,
+    weight,
+    settings.italic && font.hasItalic,
+    lines.join(" "),
+  );
 
   const w = Math.round(width + PADDING * 2);
   const h = Math.round(height + PADDING * 2);

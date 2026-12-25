@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { CATALOGUE_HEADERS, catalogueError } from "@/lib/catalogue";
 import type { FontCategory, FontItem } from "@/lib/types";
 
 const API = "https://api.fontshare.com/v2/fonts";
@@ -99,10 +100,9 @@ export async function GET() {
 
     return NextResponse.json(
       { fonts },
-      { headers: { "cache-control": "public, s-maxage=86400, stale-while-revalidate=604800" } },
+      { headers: CATALOGUE_HEADERS },
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ fonts: [], error: message }, { status: 502 });
+    return catalogueError(err);
   }
 }

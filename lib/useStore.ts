@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const PREFIX = "typedeck:";
 
@@ -37,7 +37,9 @@ export function usePersistentState<T>(key: string, initial: T) {
 /** A persisted set of font ids with a toggle helper. */
 export function usePersistentSet(key: string) {
   const [items, setItems] = usePersistentState<string[]>(key, []);
-  const set = new Set(items);
+  // Stable identity between changes: a fresh Set per render would invalidate
+  // every memo that depends on it, re-filtering the catalogue on each keystroke.
+  const set = useMemo(() => new Set(items), [items]);
 
   const toggle = useCallback(
     (id: string) => {

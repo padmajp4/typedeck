@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 /** Small shared control primitives used across the toolbar and sidebar. */
 
 export function Segmented<T extends string | number>({
@@ -44,6 +46,58 @@ export function Segmented<T extends string | number>({
 }
 
 /**
+ * A number input that can be typed into freely. Clamping on every keystroke
+ * would turn the "2" of "24" into the minimum before the "4" arrives, so an
+ * out-of-range draft is held locally and only settled on blur or Enter.
+ */
+export function NumberInput({
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  ...rest
+}: {
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number) => void;
+  "aria-label": string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function settle() {
+    if (draft === null) return;
+    const parsed = Number.parseFloat(draft);
+    if (Number.isFinite(parsed)) onChange(Math.min(max, Math.max(min, parsed)));
+    setDraft(null);
+  }
+
+  return (
+    <input
+      {...rest}
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={draft ?? value}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const parsed = Number.parseFloat(e.target.value);
+        if (parsed >= min && parsed <= max) onChange(parsed);
+      }}
+      onBlur={settle}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") settle();
+      }}
+    />
+  );
+}
+
+/**
  * A labelled numeric control that is both draggable (range) and typeable.
  */
 export function NumberField({
@@ -63,12 +117,6 @@ export function NumberField({
   suffix?: string;
   onChange: (value: number) => void;
 }) {
-  function commit(raw: string) {
-    const parsed = Number.parseFloat(raw);
-    if (!Number.isFinite(parsed)) return;
-    onChange(Math.min(max, Math.max(min, parsed)));
-  }
-
   return (
     <label className="flex items-center gap-2 text-[12px]" style={{ color: "var(--muted)" }}>
       <span className="whitespace-nowrap">{label}</span>
@@ -78,17 +126,16 @@ export function NumberField({
         max={max}
         step={step}
         value={value}
-        onChange={(e) => commit(e.target.value)}
+        onChange={(e) => onChange(Number(e.target.value))}
         aria-label={label}
         className="h-1 w-20 cursor-pointer sm:w-24"
       />
-      <input
-        type="number"
+      <NumberInput
         min={min}
         max={max}
         step={step}
         value={value}
-        onChange={(e) => commit(e.target.value)}
+        onChange={onChange}
         aria-label={`${label} value`}
         className="w-14 rounded-md border px-1.5 py-1 text-[12px] tabular-nums outline-none"
         style={{

@@ -11,7 +11,7 @@ import PairingView, { DEFAULT_PAIRING, type PairingState } from "./PairingView";
 import ColorControls from "./ColorControls";
 import { Chip, NumberField, Segmented } from "./ui";
 import { getLocalFontsPermission, queryLocalFonts, supportsLocalFonts } from "@/lib/localFonts";
-import { loadCustomFonts, restoreCustomFonts } from "@/lib/customFonts";
+import { loadCustomFonts, restoreCustomFonts, unregisterCustomFonts } from "@/lib/customFonts";
 import { printSpecimen } from "@/lib/printSpecimen";
 import { randomSampleText } from "@/lib/sampleText";
 import { clearStoredFonts } from "@/lib/fontStore";
@@ -69,7 +69,9 @@ export default function Typedeck() {
   const [search, setSearch] = useState("");
   const [sort, setSort] = usePersistentState<SortMode>("sort", "popular");
   const [columns, setColumns] = usePersistentState<number>("columns", 2);
-  const [theme, setTheme] = usePersistentState<"light" | "dark">("theme", "light");
+  // The script in layout.tsx has already applied the stored or OS theme before
+  // first paint, so read that back rather than overriding it with a default.
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [seed, setSeed] = useState(1);
   const [showExport, setShowExport] = useState(false);
 
@@ -363,19 +365,42 @@ export default function Typedeck() {
   }, [filtersOpen]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    if (document.documentElement.dataset.theme === "dark") setTheme("dark");
+  }, []);
+
+  /** Saved only on an explicit choice, so everyone else keeps following the OS. */
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("typedeck:theme-choice", next);
+    } catch {
+      // Unavailable storage: the choice still applies to this visit.
+    }
+  }
 
   // Auto-scroll the page at the chosen speed while running, pausing itself
   // at the bottom rather than resetting the chosen speed to zero.
   useEffect(() => {
     if (!scrollRunning || scrollSpeed <= 0) return;
     let frame = 0;
-    const step = () => {
+    let last = performance.now();
+    let carry = 0;
+    // Timed rather than per frame, so 120Hz screens do not scroll twice as
+    // fast. Browsers round sub-pixel scrolls, so fractions carry over.
+    const step = (now: number) => {
+      carry += (scrollSpeed * 60 * Math.min(Math.max(now - last, 0), 100)) / 1000;
+      last = now;
+      const distance = Math.floor(carry);
+      carry -= distance;
       const atBottom =
         window.scrollY + window.innerHeight >= document.body.scrollHeight - 2;
-      if (atBottom) setScrollRunning(false);
-      else window.scrollBy(0, scrollSpeed);
+      if (atBottom) {
+        setScrollRunning(false);
+        return;
+      }
+      if (distance > 0) window.scrollBy(0, distance);
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
@@ -392,6 +417,8 @@ export default function Typedeck() {
     () => allFonts.filter((f) => selected.set.has(f.id)),
     [allFonts, selected.set],
   );
+
+  const showLocalPrompt = canUseLocalFonts && localFonts.length === 0 && !localPromptDismissed;
 
   /**
    * Rendered twice: in the desktop sidebar and in the mobile sheet. Kept as
@@ -511,6 +538,7 @@ export default function Typedeck() {
                 active={false}
                 onClick={() => {
                   void clearStoredFonts();
+                  unregisterCustomFonts();
                   setCustomFonts([]);
                 }}
               >
@@ -566,7 +594,9 @@ export default function Typedeck() {
         setDragging(true);
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragging(false);
+        // relatedTarget is where the pointer went: null once it leaves the
+        // window, which can happen from any child, not just this element.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
       }}
       onDrop={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
@@ -654,7 +684,7 @@ export default function Typedeck() {
           </button>
           <button
             type="button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onClick={toggleTheme}
             aria-label="Toggle colour theme"
             className="rounded-lg border px-2.5 py-1.5 text-[12px]"
             style={{ borderColor: "var(--line)", color: "var(--muted)" }}
@@ -838,7 +868,7 @@ export default function Typedeck() {
         </aside>
 
         <main className="min-w-0 flex-1 p-4">
-          {canUseLocalFonts && localFonts.length === 0 && !localPromptDismissed && (
+          {showLocalPrompt && (
             <div
               className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border p-3"
               style={{ borderColor: "var(--accent)", background: "var(--accent-soft)" }}
@@ -913,6 +943,7 @@ export default function Typedeck() {
               onToggleSelected={selected.toggle}
               onToggleHidden={hidden.toggle}
               onOpenGlyphs={setGlyphFont}
+              layoutKey={`${headerHeight}|${showLocalPrompt}|${loading}|${loadError}|${fonts.length === 0}`}
             />
           )}
         </main>

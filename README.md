@@ -31,7 +31,8 @@ Neither remote catalogue needs an API key.
 
 The catalogue is ~2,000 families, so two things keep it responsive:
 
-- **Infinite scroll** renders 48 cards at a time rather than all of them.
+- **Virtualised grid** mounts only the rows near the viewport, however many
+  fonts match.
 - **Per-style lazy loading** — a family's webfont is requested only when its card
   nears the viewport, and only in the weight and slant currently previewed.
   Each `family@weight` combination is fetched at most once per session.

@@ -1,6 +1,7 @@
 "use client";
 
-import { fontFamilyValue, resolveWeight } from "@/lib/fontLoader";
+import { memo } from "react";
+import { fontFamilyValue, resolveStyle } from "@/lib/fontLoader";
 import { TEXT_TRANSFORM, type FontItem, type PreviewSettings } from "@/lib/types";
 
 /**
@@ -8,7 +9,7 @@ import { TEXT_TRANSFORM, type FontItem, type PreviewSettings } from "@/lib/types
  * the print stylesheet, so what prints is a clean sheet rather than a capture
  * of the running app.
  */
-export default function PrintSheet({
+export default memo(function PrintSheet({
   fonts,
   settings,
 }: {
@@ -46,8 +47,8 @@ export default function PrintSheet({
               fontSize: `${settings.size}px`,
               letterSpacing: `${settings.letterSpacing}em`,
               lineHeight: settings.lineHeight,
-              fontWeight: resolveWeight(font, settings.weight),
-              fontStyle: settings.italic && font.hasItalic ? "italic" : "normal",
+              fontWeight: resolveStyle(font, settings).weight,
+              fontStyle: resolveStyle(font, settings).italic ? "italic" : "normal",
               textTransform: TEXT_TRANSFORM[settings.textCase],
               margin: 0,
               overflowWrap: "anywhere",
@@ -59,4 +60,4 @@ export default function PrintSheet({
       ))}
     </div>
   );
-}
+});

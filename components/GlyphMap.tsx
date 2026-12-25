@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { fontFamilyValue, loadFont, resolveWeight } from "@/lib/fontLoader";
+import { ensureFontReady, fontFamilyValue, resolveWeight } from "@/lib/fontLoader";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type { FontItem } from "@/lib/types";
 
@@ -24,6 +24,8 @@ const SETS: { label: string; chars: string[] }[] = [
   { label: "Symbols", chars: [..."$€£¥¢₹+−×÷=≠<>≤≥%‰°^~≈∞µ©®™§¶"] },
   { label: "Accented", chars: [..."ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝŒßàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿœ"] },
 ];
+
+const ALL_CHARS = SETS.flatMap((set) => set.chars).join("");
 
 /**
  * Detects which characters the face actually draws, by rendering each one with
@@ -62,16 +64,11 @@ export default function GlyphMap({ font, onClose }: { font: FontItem; onClose: (
   const weight = resolveWeight(font, 400);
 
   useEffect(() => {
-    loadFont(font, weight, false);
     // Wait for the face before measuring coverage, or everything reads as missing.
     let cancelled = false;
-    const family = font.family.replace(/"/g, "");
-    document.fonts
-      .load(`${weight} 64px "${family}"`)
-      .catch(() => undefined)
-      .then(() => {
-        if (!cancelled) setReady(true);
-      });
+    ensureFontReady(font, weight, false, ALL_CHARS).then(() => {
+      if (!cancelled) setReady(true);
+    });
     return () => {
       cancelled = true;
     };

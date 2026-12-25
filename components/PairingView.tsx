@@ -11,7 +11,8 @@ import {
   type Canvas,
   type Template,
 } from "./PairingTemplates";
-import { fontFamilyValue, loadFont, resolveWeight } from "@/lib/fontLoader";
+import { NumberInput } from "./ui";
+import { fontFamilyValue, googleFamilyParam, loadFont, resolveWeight } from "@/lib/fontLoader";
 import { TEXT_TRANSFORM, type FontItem, type PreviewSettings } from "@/lib/types";
 
 /** A display face and a text face read well as an opening pair. */
@@ -79,7 +80,7 @@ function Toggle<T extends string | number>({
 /** A font picker with its own size stepper, used for both roles. */
 function RolePicker({
   role,
-  fonts,
+  options,
   value,
   size,
   min,
@@ -88,7 +89,7 @@ function RolePicker({
   onChangeSize,
 }: {
   role: string;
-  fonts: FontItem[];
+  options: React.ReactNode;
   value: string;
   size: number;
   min: number;
@@ -111,26 +112,18 @@ function RolePicker({
         className="max-w-[150px] bg-transparent text-[13px] outline-none"
         style={{ color: "var(--ink)" }}
       >
-        {fonts.map((font) => (
-          <option key={font.id} value={font.id}>
-            {font.family}
-          </option>
-        ))}
+        {options}
       </select>
       <label
         className="flex items-center gap-1 rounded-md px-2 py-1"
         style={{ background: "var(--surface)" }}
       >
         <span className="sr-only">{role} size in pixels</span>
-        <input
-          type="number"
+        <NumberInput
           min={min}
           max={max}
           value={size}
-          onChange={(e) => {
-            const next = Number.parseInt(e.target.value, 10);
-            if (Number.isFinite(next)) onChangeSize(Math.min(max, Math.max(min, next)));
-          }}
+          onChange={(next) => onChangeSize(Math.round(next))}
           aria-label={`${role} size in pixels`}
           className="w-9 bg-transparent text-right text-[12px] tabular-nums outline-none"
           style={{ color: "var(--ink)" }}
@@ -180,6 +173,22 @@ export default function PairingView({
     );
   }, [fonts, bodyId]);
 
+  // Both pickers list the whole catalogue. A single memoised element (the
+  // fragment, not a bare array) lets React skip all ~4,000 options at once on
+  // every keystroke in the preview text.
+  const options = useMemo(
+    () => (
+      <>
+        {fonts.map((font) => (
+          <option key={font.id} value={font.id}>
+            {font.family}
+          </option>
+        ))}
+      </>
+    ),
+    [fonts],
+  );
+
   // Load exactly the cuts the mock renders in.
   useEffect(() => {
     if (heading) loadFont(heading, resolveWeight(heading, 700), false);
@@ -214,10 +223,10 @@ export default function PairingView({
   async function copyPairCss() {
     const googleFamilies = [
       heading!.source === "google"
-        ? `family=${encodeURIComponent(heading!.family)}:wght@${headingWeight}`
+        ? googleFamilyParam(heading!, [headingWeight])
         : null,
       body!.source === "google"
-        ? `family=${encodeURIComponent(body!.family)}:wght@${bodyWeight};600`
+        ? googleFamilyParam(body!, [bodyWeight, resolveWeight(body!, 600)])
         : null,
     ].filter(Boolean);
 
@@ -261,7 +270,7 @@ body {
       <div className="flex flex-wrap items-center gap-2">
         <RolePicker
           role="Heading"
-          fonts={fonts}
+          options={options}
           value={heading.id}
           size={pairing.headingSize}
           min={16}
@@ -280,7 +289,7 @@ body {
         </button>
         <RolePicker
           role="Body"
-          fonts={fonts}
+          options={options}
           value={body.id}
           size={pairing.bodySize}
           min={10}

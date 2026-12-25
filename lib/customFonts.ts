@@ -39,6 +39,14 @@ export interface UploadResult {
   rejected: string[];
 }
 
+/** Faces added for uploads, so replacing or removing one frees its bytes. */
+const registered = new Map<string, FontFace>();
+
+export function unregisterCustomFonts() {
+  for (const face of registered.values()) document.fonts.delete(face);
+  registered.clear();
+}
+
 /** Register one already-decoded face with the document. */
 async function register(
   family: string,
@@ -51,7 +59,10 @@ async function register(
     style: italic ? "italic" : "normal",
   });
   await face.load();
+  const previous = registered.get(family);
+  if (previous) document.fonts.delete(previous);
   document.fonts.add(face);
+  registered.set(family, face);
 }
 
 function toItem(family: string, weight: number, italic: boolean): FontItem {

@@ -72,11 +72,15 @@ export const viewport: Viewport = {
 
 /**
  * Applied before paint so a dark-mode user never sees a white flash.
+ *
+ * "typedeck:theme" is a legacy key that was written automatically, as "light",
+ * for every visitor. Only its "dark" can have been a deliberate choice, so a
+ * stored "light" there is ignored in favour of the OS preference.
  */
 const THEME_SCRIPT = `
 try {
-  var stored = localStorage.getItem("typedeck:theme");
-  var theme = stored ? JSON.parse(stored) : null;
+  var theme = localStorage.getItem("typedeck:theme-choice");
+  if (!theme && localStorage.getItem("typedeck:theme") === '"dark"') theme = "dark";
   if (theme !== "light" && theme !== "dark") {
     theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }

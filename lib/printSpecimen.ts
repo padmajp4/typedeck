@@ -1,4 +1,5 @@
-import { loadFont, resolveWeight } from "./fontLoader";
+import { ensureFontReady, resolveStyle } from "./fontLoader";
+import { applyCase } from "./textCase";
 import type { FontItem, PreviewSettings } from "./types";
 
 /**
@@ -8,17 +9,12 @@ import type { FontItem, PreviewSettings } from "./types";
  * fallback face, so every family is loaded and awaited first.
  */
 export async function printSpecimen(fonts: FontItem[], settings: PreviewSettings) {
-  for (const font of fonts) loadFont(font, resolveWeight(font, settings.weight), settings.italic);
-  try {
-    await Promise.all(
-      fonts.map((font) =>
-        document.fonts.load(
-          `${resolveWeight(font, settings.weight)} 32px "${font.family.replace(/"/g, "")}"`,
-        ),
-      ),
-    );
-  } catch {
-    // Print anyway; at worst a family falls back.
-  }
+  const text = applyCase(settings.text, settings.textCase);
+  await Promise.all(
+    fonts.map((font) => {
+      const { weight, italic } = resolveStyle(font, settings);
+      return ensureFontReady(font, weight, italic, text);
+    }),
+  );
   window.print();
 }

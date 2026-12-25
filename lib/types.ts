@@ -31,6 +31,10 @@ export interface FontItem {
   /** Available numeric weights, ascending. */
   weights: number[];
   hasItalic: boolean;
+  /** Weights that have an italic cut, set only when they differ from `weights`. */
+  italicWeights?: number[];
+  /** The family has no upright cut at all, so its italic stands in for one. */
+  italicOnly?: boolean;
   /** Variable-font axes, empty for static fonts. */
   axes: FontAxis[];
   designers: string[];
