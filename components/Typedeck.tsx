@@ -552,7 +552,7 @@ export default function Typedeck() {
           style={{ borderColor: "var(--line)", color: "var(--muted)" }}
         >
           <p>
-            Made with <span style={{ color: "#e0245e" }}>&hearts;</span> by{" "}
+            Designed &amp; built by{" "}
             <a
               href="https://padmajp.com"
               target="_blank"
